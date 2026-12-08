@@ -1,0 +1,673 @@
+{
+  "name": "AI inbox triage",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "thread",
+        "operation": "get",
+        "threadId": "={{ $json.threadId }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        192
+      ],
+      "id": "53d9138e-089c-4a18-a568-54b3f231a06e",
+      "name": "Get a thread"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        736,
+        48
+      ],
+      "id": "1bf7c8db-86d0-4416-9da1-06969650275b",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "id": "1109ec50-d418-4d53-b965-9d546564a983",
+      "name": "Gmail Trigger"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        576
+      ],
+      "id": "c05ca941-29d5-40c0-ac90-a288cdd6e1d9",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#inbox-approvals"
+        },
+        "text": "=New email needs review!\nSubject: {{ $('Gmail Trigger').item.json.Subject }} *Category:* {{ $('Parse AI Response').item.json.category }}\nConfidence: {{ $('Parse AI Response').item.json.confidence }}\n\nClick to approve: {{ $execution.resumeUrl }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        1568,
+        -48
+      ],
+      "id": "66608541-5ddb-49b8-8e11-2815733eb40b",
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "limitWaitTime": true,
+        "resumeAmount": 48,
+        "options": {
+          "ignoreBots": true
+        }
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -48
+      ],
+      "id": "c31dc066-c4a6-424e-b78b-7bf52bac32d5",
+      "name": "Wait"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7ebb1168-3e30-420a-8f54-386c5c4ba2d8",
+              "leftValue": "={{ $json.messages[0].labels.map(l => l.name).join(', ') }}",
+              "rightValue": "=Auto-Answered",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        192
+      ],
+      "id": "065a5ae9-f106-4a97-acd1-f95bbcd37015",
+      "name": "Check Duplicate Reply"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d2c412d3-8c4c-43aa-8b13-79502a079e20",
+              "leftValue": "={{ $('Parse AI Response').item.json.is_simple_faq }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        592
+      ],
+      "id": "63e1ec1e-fd6a-401c-85d1-bb17944da9b8",
+      "name": "FAQ Router"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "36983d4a-8d54-4aea-83d3-610a3d706d22",
+              "leftValue": "={{ $json.confidence }}",
+              "rightValue": 0.7,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1248,
+        352
+      ],
+      "id": "54256366-a388-4909-830a-0bc6fe18aa05",
+      "name": "AI Confidence Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.first().json.text;\nconst jsonMatch = rawText.match(/\\{[\\s\\S]*\\}/);\nif (jsonMatch) {\n  return [{ json: JSON.parse(jsonMatch[0]) }];\n}\nreturn [{ json: { error: \"No JSON found\" } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        352
+      ],
+      "id": "827d43ba-c894-485f-8259-182729a9684a",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze the following email and classify it based on the rules below.\n\nYou must respond with a raw JSON object only.\n\nRules:\n\nDo NOT include Markdown formatting (do not use json or).\n\nDo NOT include any conversational text, explanations, or introductory/closing remarks.\n\nStrictly use these exact fields and data types:\n\n'category': string (must be exactly one of: billing, bug, sales, spam, faq)\n\n'order_id': string (return null if no order ID is found)\n\n'urgency': string (must be exactly one of: high, medium, low)\n\n'confidence': number (a float between 0 and 1)\n\n'is_simple_faq': boolean (true or false)\n\nEmail text: {{ $('Gmail Trigger').item.json.snippet }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        352
+      ],
+      "id": "646dcb30-6258-428c-9ff7-59843dc72fd8",
+      "name": "AI Classification Engine"
+    },
+    {
+      "parameters": {
+        "project": {
+          "__rl": true,
+          "value": "10001",
+          "mode": "id"
+        },
+        "issueType": {
+          "__rl": true,
+          "value": "10009",
+          "mode": "id"
+        },
+        "summary": "={{ $('Gmail Trigger').item.json.Subject }}",
+        "additionalFields": {
+          "description": "=Category: {{ $('Parse AI Response').item.json.category }} | Order ID: {{ $('Parse AI Response').item.json.order_id }} | Urgency: {{ $('Parse AI Response').item.json.urgency }}"
+        }
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        848
+      ],
+      "id": "3de6d94a-1ea9-4b89-8a33-8f8220e1dbf6",
+      "name": "Create an issue"
+    },
+    {
+      "parameters": {
+        "resource": "thread",
+        "operation": "addLabels",
+        "threadId": "={{ $('Gmail Trigger').item.json.threadId }}",
+        "labelIds": [
+          "Label_420561049571373827"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2192,
+        848
+      ],
+      "id": "453b1c6f-6564-4a23-aad7-9077b40356af",
+      "name": "Add label to thread"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2224,
+        544
+      ],
+      "id": "0ee3e36d-de98-45a7-908c-7f9d42099b2c",
+      "name": "Embeddings Google Gemini"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Gmail Trigger').item.json.snippet }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainRetrievalQa",
+      "typeVersion": 1.7,
+      "position": [
+        2000,
+        32
+      ],
+      "id": "b7d07b44-d2db-447b-ab05-ba97f7399044",
+      "name": "RAG FAQ Answer Generator"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1904,
+        224
+      ],
+      "id": "7c9c5e5e-bfaf-4d28-9ca7-3cc68bbf959e",
+      "name": "Gemini FAQ Answering Model"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.retrieverVectorStore",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        224
+      ],
+      "id": "246338e4-6436-46d5-81b1-3555e03272ff",
+      "name": "Doc Retriever (Top 4)"
+    },
+    {
+      "parameters": {
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        2064,
+        384
+      ],
+      "id": "fe6e68b6-2725-471f-ba84-e00f1a2dd1c2",
+      "name": "Supabase Docs Vector Store"
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Gmail Trigger').item.json.id }}",
+        "message": "This is an automated reply to your FAQ.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2352,
+        32
+      ],
+      "id": "22be4ad5-8dae-4741-8d67-a5210ea84813",
+      "name": "Send RAG Reply (Gmail)"
+    },
+    {
+      "parameters": {
+        "resource": "thread",
+        "operation": "addLabels",
+        "threadId": "={{ $('Gmail Trigger').item.json.threadId }}",
+        "labelIds": [
+          "Label_420561049571373827"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2544,
+        32
+      ],
+      "id": "3e144556-f821-4135-b906-207737aad5db",
+      "name": "Mark Thread Auto-Answered (FAQ)"
+    },
+    {
+      "parameters": {
+        "content": "# Trigger: \nWatches for new emails.",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -64,
+        -16
+      ],
+      "typeVersion": 1,
+      "id": "54d285e6-aca8-405c-88be-fcc5b3e82ad9",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# Deduplication: \nSkips emails already labeled \"Auto-Answered\".",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        384,
+        -16
+      ],
+      "typeVersion": 1,
+      "id": "2a2311dd-07c1-4dc2-b7f5-d1d38f62c3fb",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# Human-in-the-Loop: \nIf confidence < 0.7, send to Slack for manual approval.",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1136,
+        144
+      ],
+      "typeVersion": 1,
+      "id": "4cd039ca-34c7-4721-b259-4ac647a29e28",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# Routing: \nIf simple FAQ ➡️ Auto-reply. Else ➡️ Create Jira Ticket.",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1440,
+        400
+      ],
+      "typeVersion": 1,
+      "id": "2bb3482b-a62c-4ad5-b4e8-186890ad3a13",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# Ticketing: \nCreates a Jira ticket for actionable emails (bugs, billing, sales).",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1776,
+        656
+      ],
+      "typeVersion": 1,
+      "id": "6cc9b42c-2653-4593-a240-c8cc71ef3731",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# RAG Auto-Reply:\nFetches info from Supabase docs to answer FAQs.",
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1984,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "29dee2cf-a1ea-42b2-b8ef-8062a2152469",
+      "name": "Sticky Note5"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get a thread": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get a thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Classification Engine",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Reply": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Classification Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAQ Router": {
+      "main": [
+        [
+          {
+            "node": "RAG FAQ Answer Generator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create an issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Confidence Router": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FAQ Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "AI Confidence Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Classification Engine": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an issue": {
+      "main": [
+        [
+          {
+            "node": "Add label to thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Docs Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG FAQ Answer Generator": {
+      "main": [
+        [
+          {
+            "node": "Send RAG Reply (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini FAQ Answering Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "RAG FAQ Answer Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Doc Retriever (Top 4)": {
+      "ai_retriever": [
+        [
+          {
+            "node": "RAG FAQ Answer Generator",
+            "type": "ai_retriever",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Docs Vector Store": {
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Doc Retriever (Top 4)",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send RAG Reply (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Mark Thread Auto-Answered (FAQ)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0feea5fe-9470-4c04-87f5-fd65ba6ba720",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "HrAQCR6QiIIu1fDb",
+  "tags": []
+}

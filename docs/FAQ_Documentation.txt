@@ -1,0 +1,11 @@
+Q: How do I request a refund?
+A: Refunds are processed within 5-7 business days. To request a refund, reply to this email with your Order ID and the reason for the refund. Our billing team will review it.
+
+Q: My app is crashing when I upload a file.
+A: This is a known bug in version 2.4. Please update to version 2.5 which fixes the upload crash. If the issue persists, reply with your operating system details.
+
+Q: Do you offer enterprise pricing?
+A: Yes, for teams with more than 50 users, we offer custom enterprise pricing. Please reply to this email and our sales team will schedule a call with you.
+
+Q: Where can I find my Order ID?
+A: Your Order ID starts with "ORD-" and can be found at the top of your receipt or in your account dashboard under "Order History".
